@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="color-scheme" content="light"/>
+  <title>Mol3D Viewer</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/GLTFExporter.js"></script>
+</head>
+<body>
+  <!-- Header -->
+  <div id="header">
+    <h1>Mol3D</h1>
+  </div>
+
+  <div id="content">
+
+    <!-- Data Source Section -->
+    <div class="section">
+      <div class="section-title">Load Structure</div>
+
+      <div class="source-tabs">
+        <label class="source-tab">
+          <input type="radio" name="source" value="pdb" checked/>
+          <span>PDB ID</span>
+        </label>
+        <label class="source-tab">
+          <input type="radio" name="source" value="uniprot"/>
+          <span>UniProt</span>
+        </label>
+        <label class="source-tab">
+          <input type="radio" name="source" value="file"/>
+          <span>File</span>
+        </label>
+      </div>
+
+      <div id="source-pdb" class="source-input">
+        <div class="input-row">
+          <input type="text" id="pdb-input" placeholder="e.g., 1CBS" maxlength="4"/>
+          <button id="load-btn" class="btn btn-primary">Load</button>
+        </div>
+      </div>
+
+      <div id="source-uniprot" class="source-input" style="display:none;">
+        <div class="input-row">
+          <input type="text" id="uniprot-input" placeholder="e.g., P00520"/>
+          <button id="load-uniprot-btn" class="btn btn-primary">Load</button>
+        </div>
+      </div>
+
+      <div id="source-file" class="source-input" style="display:none;">
+        <div class="input-row">
+          <input type="file" id="file-input" accept=".pdb,.sdf,.mol2,.mol,.cif,.mmcif,.xyz"/>
+          <button id="load-file-btn" class="btn btn-primary">Load</button>
+        </div>
+      </div>
+
+      <div id="load-status" class="status-text"></div>
+    </div>
+
+    <!-- Presets -->
+    <div class="section">
+      <div class="section-title">Quick Presets</div>
+      <div class="preset-grid">
+        <button class="preset-btn" id="preset-binding-site" disabled title="Active site residues in stick + labeled, ligand in ball-and-stick, H-bonds">
+          <span class="preset-icon">&#9878;</span>
+          <span class="preset-label">Binding Site</span>
+        </button>
+        <button class="preset-btn" id="preset-surface-ligand" disabled title="White protein surface, zoom to ligand in ball-and-stick">
+          <span class="preset-icon">&#9681;</span>
+          <span class="preset-label">Surface + Ligand</span>
+        </button>
+        <button class="preset-btn" id="preset-publication" disabled title="Clean cartoon with spectrum coloring, white background, no labels">
+          <span class="preset-icon">&#9733;</span>
+          <span class="preset-label">Publication</span>
+        </button>
+        <button class="preset-btn" id="preset-interactions" disabled title="Ligand with all nearby contacts, H-bonds, binding pocket surface">
+          <span class="preset-icon">&#8644;</span>
+          <span class="preset-label">Interactions</span>
+        </button>
+        <button class="preset-btn" id="preset-chains" disabled title="Each chain in distinct color, chain labels, dark background">
+          <span class="preset-icon">&#9683;</span>
+          <span class="preset-label">Chain View</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 3D Viewer -->
+    <div class="section">
+      <div id="mol-container"></div>
+
+      <!-- Viewer Toolbar -->
+      <div id="viewer-toolbar">
+        <button class="tool-btn" id="btn-zoom-in" title="Zoom In">+</button>
+        <button class="tool-btn" id="btn-zoom-out" title="Zoom Out">&minus;</button>
+        <button class="tool-btn" id="btn-reset-view" title="Reset View">&#8634;</button>
+        <span class="tool-sep"></span>
+        <button class="tool-btn" id="btn-spin" title="Toggle Spin">&#10227;</button>
+        <span class="tool-sep"></span>
+        <button class="tool-btn tool-btn-sm" id="btn-view-front" title="Front">F</button>
+        <button class="tool-btn tool-btn-sm" id="btn-view-back" title="Back">B</button>
+        <button class="tool-btn tool-btn-sm" id="btn-view-left" title="Left">L</button>
+        <button class="tool-btn tool-btn-sm" id="btn-view-right" title="Right">R</button>
+        <button class="tool-btn tool-btn-sm" id="btn-view-top" title="Top">T</button>
+        <button class="tool-btn tool-btn-sm" id="btn-view-bottom" title="Bottom">Bo</button>
+        <span class="tool-sep"></span>
+        <button class="tool-btn" id="btn-select-mode" title="Select Mode">&#9758;</button>
+        <button class="tool-btn" id="btn-measure-mode" title="Measure Distance">&#8646;</button>
+        <button class="tool-btn" id="btn-clear-annotations" title="Clear Annotations">&#10005;</button>
+      </div>
+    </div>
+
+    <!-- Selection Info Panel -->
+    <div id="selection-panel" class="section" style="display:none;">
+      <div class="section-title">Selection</div>
+      <div id="selection-info" class="info-panel"></div>
+      <div class="btn-row" style="margin-top:4px;">
+        <button id="btn-focus-selection" class="btn btn-secondary btn-xs" disabled>Focus</button>
+        <button id="btn-highlight-chain" class="btn btn-secondary btn-xs" disabled>Highlight Chain</button>
+      </div>
+    </div>
+
+    <!-- Measurement Info -->
+    <div id="measure-panel" class="section" style="display:none;">
+      <div class="section-title">Distance Measurement</div>
+      <div id="measure-info" class="info-panel">Click two atoms to measure distance.</div>
+    </div>
+
+    <!-- Protein Visualization -->
+    <div class="section">
+      <div class="section-title">Protein Style</div>
+
+      <div class="control-row">
+        <label for="style-select">Style</label>
+        <select id="style-select">
+          <option value="cartoon" selected>Cartoon</option>
+          <option value="ribbon">Ribbon</option>
+          <option value="stick">Stick</option>
+          <option value="sphere">Sphere</option>
+          <option value="line">Line</option>
+          <option value="ball-and-stick">Ball &amp; Stick</option>
+          <option value="cross">Cross</option>
+        </select>
+      </div>
+
+      <div class="control-row">
+        <label for="color-select">Color</label>
+        <select id="color-select">
+          <option value="spectrum" selected>Spectrum (Rainbow)</option>
+          <option value="element">Element (CPK)</option>
+          <option value="chain">Chain</option>
+          <option value="secondary">Secondary Structure</option>
+          <option value="hydrophobicity">Hydrophobicity</option>
+          <option value="b-factor">B-Factor (Temperature)</option>
+          <option value="residue">Residue Type</option>
+          <option value="charge">Charge</option>
+          <option value="custom">Custom Color...</option>
+        </select>
+      </div>
+
+      <div class="control-row" id="custom-color-row" style="display:none;">
+        <label for="custom-color">Pick</label>
+        <input type="color" id="custom-color" value="#3498db"/>
+      </div>
+    </div>
+
+    <!-- Ligand Visualization -->
+    <div class="section">
+      <div class="section-title">Ligand Style</div>
+
+      <div class="control-row">
+        <label for="ligand-style-select">Style</label>
+        <select id="ligand-style-select">
+          <option value="ball-and-stick" selected>Ball &amp; Stick</option>
+          <option value="stick">Stick</option>
+          <option value="sphere">Sphere</option>
+          <option value="line">Line</option>
+        </select>
+      </div>
+
+      <div class="control-row">
+        <label for="ligand-color-select">Color</label>
+        <select id="ligand-color-select">
+          <option value="element" selected>Element</option>
+          <option value="greenCarbon">Green Carbon</option>
+          <option value="cyanCarbon">Cyan Carbon</option>
+          <option value="yellowCarbon">Yellow Carbon</option>
+          <option value="whiteCarbon">White Carbon</option>
+          <option value="orangeCarbon">Orange Carbon</option>
+          <option value="spectrum">Spectrum</option>
+          <option value="chain">Chain</option>
+          <option value="custom">Custom Color...</option>
+        </select>
+      </div>
+
+      <div class="control-row" id="ligand-custom-color-row" style="display:none;">
+        <label for="ligand-custom-color">Pick</label>
+        <input type="color" id="ligand-custom-color" value="#e74c3c"/>
+      </div>
+    </div>
+
+    <!-- Binding Site -->
+    <div class="section">
+      <div class="section-title">Binding Site</div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-binding-site"/> Show Residues Near Ligand
+        </label>
+      </div>
+      <div class="control-row">
+        <label for="binding-dist">Distance</label>
+        <div class="slider-row">
+          <input type="range" id="binding-dist" min="2" max="10" value="5" step="0.5"/>
+          <span id="binding-dist-val">5.0 &#8491;</span>
+        </div>
+      </div>
+      <div class="control-row">
+        <label for="binding-style">Style</label>
+        <select id="binding-style">
+          <option value="stick" selected>Stick</option>
+          <option value="line">Line</option>
+          <option value="ball-and-stick">Ball &amp; Stick</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="binding-color">Color</label>
+        <select id="binding-color">
+          <option value="element" selected>Element</option>
+          <option value="chain">Chain</option>
+          <option value="spectrum">Spectrum</option>
+          <option value="custom">Custom...</option>
+        </select>
+      </div>
+      <div class="control-row" id="binding-custom-color-row" style="display:none;">
+        <label for="binding-custom-color">Pick</label>
+        <input type="color" id="binding-custom-color" value="#2ecc71"/>
+      </div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-binding-labels" checked/> Label Residues
+        </label>
+      </div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-binding-hbonds"/> Show H-Bonds
+        </label>
+      </div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-binding-surface"/> Binding Site Surface
+        </label>
+      </div>
+    </div>
+
+    <!-- Show/Hide Components -->
+    <div class="section">
+      <div class="section-title">Components</div>
+      <div class="control-row">
+        <label>Show</label>
+        <div class="checkbox-group">
+          <label class="chk-label">
+            <input type="checkbox" id="chk-protein" checked/> Protein
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="chk-ligand" checked/> Ligand
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="chk-water"/> Water
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="chk-ions"/> Ions
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Surface Controls -->
+    <div class="section">
+      <div class="section-title">Surface</div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-surface"/> Show Surface
+        </label>
+      </div>
+      <div class="control-row">
+        <label for="surface-type">Type</label>
+        <select id="surface-type">
+          <option value="VDW" selected>Van der Waals</option>
+          <option value="SAS">Solvent Accessible</option>
+          <option value="SES">Solvent Excluded</option>
+          <option value="MS">Molecular</option>
+        </select>
+      </div>
+      <div class="control-row">
+        <label for="surface-opacity">Opacity</label>
+        <div class="slider-row">
+          <input type="range" id="surface-opacity" min="0" max="100" value="70"/>
+          <span id="surface-opacity-val">70%</span>
+        </div>
+      </div>
+      <div class="control-row">
+        <label for="surface-color">Color</label>
+        <select id="surface-color">
+          <option value="protein" selected>Same as Protein</option>
+          <option value="element">Element</option>
+          <option value="chain">Chain</option>
+          <option value="spectrum">Spectrum</option>
+          <option value="hydrophobicity">Hydrophobicity</option>
+          <option value="electrostatic">Electrostatic</option>
+          <option value="white">White</option>
+          <option value="custom">Custom...</option>
+        </select>
+      </div>
+      <div class="control-row" id="surface-custom-color-row" style="display:none;">
+        <label for="surface-custom-color">Pick</label>
+        <input type="color" id="surface-custom-color" value="#cccccc"/>
+      </div>
+    </div>
+
+    <!-- Labels & Background -->
+    <div class="section">
+      <div class="section-title">Labels &amp; Background</div>
+
+      <div class="control-row">
+        <label for="label-select">Labels</label>
+        <select id="label-select">
+          <option value="none" selected>None</option>
+          <option value="residues">All Residues</option>
+          <option value="atoms">Ligand Atoms</option>
+          <option value="chains">Chain IDs</option>
+        </select>
+      </div>
+
+      <div class="control-row">
+        <label for="bg-select">Background</label>
+        <select id="bg-select">
+          <option value="white" selected>White</option>
+          <option value="black">Black</option>
+          <option value="#f0f0f0">Light Gray</option>
+          <option value="#e8e8e8">Silver</option>
+          <option value="#1a1a2e">Dark Blue</option>
+          <option value="#0d1117">Dark Gray</option>
+          <option value="#fffde7">Warm White</option>
+          <option value="transparent">Transparent</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Push to In-Slide Viewer (Interactive 3D) -->
+    <div class="section">
+      <div class="section-title">Interactive 3D in Slide</div>
+
+      <div class="btn-row">
+        <button id="push-to-slide-btn" class="btn btn-primary" disabled>Push to Slide Viewer</button>
+      </div>
+      <div class="info-panel" style="margin-top:4px;font-size:10px;">
+        Opens an interactive 3D viewer window. Rotate, zoom, and pan the molecule with your mouse. Click again to update after changing visualization settings.
+      </div>
+    </div>
+
+    <!-- Static Image / GLB Insert -->
+    <div class="section">
+      <div class="section-title">Insert Image / 3D File</div>
+
+      <div class="btn-row">
+        <button id="insert-3d-btn" class="btn btn-secondary" disabled>Download .glb</button>
+      </div>
+
+      <div class="control-row" style="margin-top:8px;">
+        <label>Size (px)</label>
+        <div class="size-inputs">
+          <input type="number" id="snap-width" value="800" min="200" max="3000" step="100"/>
+          <span>&times;</span>
+          <input type="number" id="snap-height" value="600" min="200" max="3000" step="100"/>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="insert-btn" class="btn btn-secondary" disabled>Insert Static Image</button>
+        <button id="insert-multiview-btn" class="btn btn-secondary" disabled>Insert 6 Views</button>
+      </div>
+
+      <div id="snapshot-preview-container" style="display:none;">
+        <img id="snapshot-preview" alt="Snapshot preview"/>
+      </div>
+
+      <div id="insert-status" class="status-text"></div>
+    </div>
+
+    <!-- Download 3D Model (for manual Insert > 3D Models) -->
+    <div class="section">
+      <div class="section-title">Download 3D Model</div>
+      <div class="control-row">
+        <label>
+          <input type="checkbox" id="chk-include-h"/> Include Hydrogens
+        </label>
+      </div>
+      <div class="btn-row">
+        <button id="export-glb-btn" class="btn btn-secondary" disabled>Download .glb File</button>
+      </div>
+      <div id="glb-status" class="status-text"></div>
+      <div class="info-panel" style="margin-top:4px;font-size:10px;">
+        Use <strong>Insert &gt; 3D Models</strong> in PowerPoint to add the downloaded <code>.glb</code> file for full interactive 3D.
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loading-overlay" style="display:none;">
+    <div class="spinner"></div>
+    <div id="loading-text">Loading...</div>
+  </div>
+</body>
+</html>
